@@ -13,7 +13,6 @@ lu_map = {10: 'Residential', 20: 'Commercial', 30: 'Industrial', 40: 'Institutio
           50: 'Open Space', 60: 'Agriculture', 70: 'Forest', 80: 'Transportation'}
 ALL_LU_CODES = [10, 20, 30, 40, 50, 60, 70, 80]
 
-# Updated to your GitHub folder structure
 node_configs = {
     1: 'data/Cleaned_Land_Data_1F.csv',
     2: 'data/Cleaned_Land_Data_Node2_Strict.csv',
@@ -22,6 +21,17 @@ node_configs = {
     5: 'data/XGBoost_Ready_Data.xlsx',
     7: 'data/Cleaned_Land_Data_7F.csv'
 }
+
+# Administrative Options
+taluk_options = ["Anaimalai", "Annur", "Coimbatore North", "Kinathukkdavu", "Madukkarai", 
+                 "Mettupalayam", "Perur", "Pollachi", "Sulur", "Valparai"]
+
+village_options = ["Aathupollachi", "Ambarampalayam", "Anaimalai", "Angalakurichi", "Arthanaripalayam", 
+                   "Jallipatty", "Kaliyapuram", "Kambalapatty", "Kariyamcheittipalayam", "Kottur", 
+                   "Marchanaickenpalayam", "Naickenpalayam", "Nallur", "Odayakulam", "Pazhayur", 
+                   "Periyapodu", "Pethanaickenur", "Pilisinampalayam", "S.Ponnapuram", "Samathur", 
+                   "Singanallur", "Somanthurai", "Thalavaipalayam", "Thenkumarapalayam", "Thensittor", 
+                   "Thondamuthur", "Thuraiyur", "Vakkampalayam", "Veeralpathy", "Vettaikaranputhur"]
 
 # --- HELPER FUNCTIONS ---
 def find_col(df, keywords):
@@ -48,12 +58,10 @@ def train_hybrid_models():
         df_node['YEAR'] = pd.to_numeric(df_node[year_col], errors='coerce')
         df_node = df_node[df_node['Unit price'] > 10].dropna(subset=['YEAR']).copy()
 
-        # Outlier Removal
         Q1, Q3 = df_node['Unit price'].quantile(0.25), df_node['Unit price'].quantile(0.75)
         IQR = Q3 - Q1
         df_node = df_node[(df_node['Unit price'] >= Q1 - 1.5 * IQR) & (df_node['Unit price'] <= Q3 + 1.5 * IQR)].copy()
 
-        # Feature Normalization
         df_node['NH_KM'] = normalize_to_km(df_node[find_col(df_node, ['NH']) or find_col(df_node, ['DIST', '544'])])
         for s in ['HOSPITAL', 'SCHOOL', 'COLLEGE']:
             c = find_col(df_node, [s])
@@ -64,7 +72,6 @@ def train_hybrid_models():
         df_node['LU_Ex_Pri'] = pd.to_numeric(df_node['LU_Ex_Pri'], errors='coerce').fillna(10).astype(int)
         df_node['AREA'] = pd.to_numeric(df_node[find_col(df_node, ['AREA']) or find_col(df_node, ['EXTENT'])], errors='coerce').fillna(0)
 
-        # Hybrid Fit
         X_time = df_node[['YEAR']]
         y_log = np.log1p(df_node['Unit price'])
         lin_reg = LinearRegression().fit(X_time, y_log)
@@ -87,7 +94,6 @@ def train_hybrid_models():
         }
     return linear_models, xgb_models, std_devs, node_data_ranges
 
-# Run training once
 lin_mods, xgb_mods, std_s, ranges = train_hybrid_models()
 
 # --- STEP 3: DASHBOARD UI ---
@@ -96,12 +102,18 @@ st.title("NH-544 Land Valuation & Forecast Engine")
 if not xgb_mods:
     st.error("No valid data found in the 'data' folder. Check filenames.")
 else:
-    # Sidebar for inputs
-    st.sidebar.header("Property Details")
-    node_id = st.sidebar.selectbox("Select Node:", options=list(xgb_mods.keys()))
+    # --- SIDEBAR INPUTS ---
+    st.sidebar.header("Administrative Details")
+    dist_sel = st.sidebar.selectbox("District:", options=["Coimbatore"])
+    taluk_sel = st.sidebar.selectbox("Taluk:", options=taluk_options)
+    village_sel = st.sidebar.selectbox("Village:", options=village_options)
+    survey_no = st.sidebar.text_input("Survey No:", placeholder="e.g. 124/A")
+
+    st.sidebar.divider()
+    st.sidebar.header("Property Technical Details")
+    node_id = st.sidebar.selectbox("Select Data Node:", options=list(xgb_mods.keys()))
     
     r = ranges[node_id]
-    
     luti = st.sidebar.selectbox("LUTI Level:", options=[0, 1, 2], format_func=lambda x: ['Low', 'Med', 'High'][x])
     lu_code = st.sidebar.selectbox("Land Use Type:", options=list(lu_map.keys()), format_func=lambda x: lu_map[x])
     nh_dist = st.sidebar.slider("Distance to NH (KM):", r['nh_min'], r['nh_max'], r['nh_min'])
@@ -109,44 +121,55 @@ else:
     area_m2 = st.sidebar.number_input("Area (Sq.m):", value=1000.0)
     year = st.sidebar.slider("Forecast Year:", r['yr_min'], r['yr_max'] + 20, r['yr_max'])
 
+    # --- CALCULATION ---
     if st.sidebar.button("Calculate Valuation Report"):
-        # 1. Prepare input
+        # Prepare input
         X_f = pd.DataFrame({
             'YEAR': [year], 'LUTI': [luti], 'LU_Ex_Pri': [lu_code], 
             'NH_KM': [nh_dist], 'MIN_SOCIAL_DIST': [soc_dist], 'AREA': [area_m2]
         })
         X_f['LU_Ex_Pri'] = pd.Categorical(X_f['LU_Ex_Pri'], categories=ALL_LU_CODES)
 
-        # 2. Hybrid Prediction
+        # Hybrid Prediction
         lin_pred = lin_mods[node_id].predict(X_f[['YEAR']])
         res_pred = xgb_mods[node_id].predict(X_f)
         total_log_pred = lin_pred[0] + res_pred[0]
         
-        # 3. Final Values
+        # Values
         unit_price = np.expm1(total_log_pred)
         total_value = unit_price * area_m2
         area_cents = area_m2 / 40.4686
         
-        # 4. Confidence Intervals
+        # Confidence
         std_v = std_s[node_id]
         low_unit = np.expm1(total_log_pred - 1.28 * std_v)
         high_unit = np.expm1(total_log_pred + 1.28 * std_v)
 
         # --- DISPLAY REPORT ---
-        st.header(f"Valuation Report: Node {node_id} ({year})")
+        st.header(f"Valuation Report: Survey {survey_no if survey_no else 'N/A'}")
         
         col1, col2 = st.columns(2)
         with col1:
-            st.subheader("Property Summary")
-            st.write(f"**Type:** {lu_map[lu_code]}")
-            st.write(f"**Area:** {area_m2:,.2f} m² (~{area_cents:,.2f} Cents)")
-            st.write(f"**NH Distance:** {nh_dist:.2f} KM")
+            st.subheader("📍 Location Details")
+            st.write(f"**District:** {dist_sel}")
+            st.write(f"**Taluk:** {taluk_sel}")
+            st.write(f"**Village:** {village_sel}")
+            st.write(f"**Survey No:** {survey_no if survey_no else 'Not Provided'}")
+            st.write(f"**Forecast Year:** {year}")
         
         with col2:
-            st.subheader("Market Estimates")
-            st.metric("Est. Unit Price", f"INR {unit_price:,.2f} / m²")
-            st.metric("Total Value", f"INR {total_value:,.2f}")
+            st.subheader("📐 Property Summary")
+            st.write(f"**Land Use:** {lu_map[lu_code]}")
+            st.write(f"**Area:** {area_m2:,.2f} m²")
+            st.write(f"**Area in Cents:** {area_cents:,.2f} Cents")
+            st.write(f"**NH Proximity:** {nh_dist:.2f} KM")
 
         st.divider()
-        st.subheader("Market Range (80% Confidence)")
-        st.info(f"The property is estimated to be worth between **INR {low_unit * area_m2:,.2f}** and **INR {high_unit * area_m2:,.2f}** based on local market variance.")
+        
+        # Final Estimates
+        m1, m2 = st.columns(2)
+        m1.metric("Estimated Unit Price", f"INR {unit_price:,.2f} / m²")
+        m2.metric("Estimated Total Value", f"INR {total_value:,.2f}")
+
+        st.subheader("Market Confidence Range (80%)")
+        st.info(f"Market Range: **INR {low_unit * area_m2:,.2f}** to **INR {high_unit * area_m2:,.2f}**")
