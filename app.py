@@ -5,6 +5,28 @@ import xgboost as xgb
 from sklearn.linear_model import LinearRegression
 import os
 
+import base64
+
+def set_bg_code():
+    # If you have a local image, this converts it so the browser can read it
+    with open("assets/background.jpg", "rb") as image_file:
+        encoded_string = base64.b64encode(image_file.read())
+    
+    st.markdown(
+        f"""
+        <style>
+        .stApp {{
+            background-image: url("data:image/png;base64,{encoded_string.decode()}");
+            background-attachment: fixed;
+            background-size: cover;
+        }}
+        </style>
+        """,
+        unsafe_allow_code=True
+    )
+
+# Call the function
+set_bg_code()
 # --- PAGE SETUP ---
 st.set_page_config(page_title="NH-544 Valuation Engine", layout="wide")
 
