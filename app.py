@@ -190,7 +190,7 @@ else:
         
         col1, col2 = st.columns(2)
         with col1:
-            st.subheader("📍 Location Details")
+            st.subheader(" Location Details")
             st.write(f"**District:** {dist_sel}")
             st.write(f"**Taluk:** {taluk_sel}")
             st.write(f"**Village:** {village_sel}")
@@ -198,7 +198,7 @@ else:
             st.write(f"**Forecast Year:** {year}")
         
         with col2:
-            st.subheader("📐 Property Summary")
+            st.subheader(" Property Summary")
             st.write(f"**Land Use:** {lu_map[lu_code]}")
             st.write(f"**Area:** {area_m2:,.2f} m²")
             st.write(f"**Area in Cents:** {area_cents:,.2f} Cents")
