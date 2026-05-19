@@ -8,21 +8,39 @@ import os
 import base64
 
 def set_bg_code():
-    # Make sure the path matches your sidebar: assets/background.jpg
     with open("assets/background.jpg", "rb") as image_file:
         encoded_string = base64.b64encode(image_file.read())
     
     st.markdown(
         f"""
         <style>
+        /* This sets the main background image */
         .stApp {{
             background-image: url("data:image/png;base64,{encoded_string.decode()}");
             background-attachment: fixed;
             background-size: cover;
         }}
+
+        /* This adds a semi-transparent black box behind your main text */
+        [data-testid="stMainBlockContainer"] {{
+            background-color: rgba(0, 0, 0, 0.7); /* 0.7 is the darkness level */
+            padding: 40px;
+            border-radius: 15px;
+            color: white;
+        }}
+
+        /* This ensures the sidebar also has a dark background */
+        [data-testid="stSidebar"] {{
+            background-color: rgba(0, 0, 0, 0.8);
+        }}
+
+        /* Make all text white so it pops against the black background */
+        h1, h2, h3, p, span, label {{
+            color: white !important;
+        }}
         </style>
         """,
-        unsafe_allow_html=True # FIXED THIS LINE
+        unsafe_allow_html=True
     )
 
 # Call the function
