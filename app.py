@@ -8,7 +8,7 @@ import os
 import base64
 
 def set_bg_code():
-    # If you have a local image, this converts it so the browser can read it
+    # Make sure the path matches your sidebar: assets/background.jpg
     with open("assets/background.jpg", "rb") as image_file:
         encoded_string = base64.b64encode(image_file.read())
     
@@ -22,7 +22,7 @@ def set_bg_code():
         }}
         </style>
         """,
-        unsafe_allow_code=True
+        unsafe_allow_html=True # FIXED THIS LINE
     )
 
 # Call the function
